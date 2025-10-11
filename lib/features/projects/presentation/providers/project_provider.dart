@@ -54,7 +54,7 @@ class ProjectProvider extends ChangeNotifier {
       // 6. Llama al caso de uso para crear el proyecto.
       await _createProject.call(project);
       // 7. Si tiene éxito, refresca la lista de proyectos para incluir el nuevo.
-      await fetchProjects(); 
+      await fetchProjects();
       return true; // Devuelve true en caso de éxito.
     } catch (e) {
       _error = e.toString();
@@ -63,5 +63,13 @@ class ProjectProvider extends ChangeNotifier {
       _isCreating = false;
       notifyListeners();
     }
+  }
+
+  Project? _selectedProject;
+  Project? get selectedProject => _selectedProject;
+
+  void selectProject(Project project) {
+    _selectedProject = project;
+    notifyListeners();
   }
 }
