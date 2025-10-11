@@ -30,6 +30,8 @@ class IncidentProvider extends ChangeNotifier {
   List<Incident> _incidents = [];
   Incident? _selectedIncident;
   String? _error;
+  Incident? _selectedIncidentForDetail;
+  Incident? get selectedIncidentForDetail => _selectedIncidentForDetail;
 
   bool get isLoading => _isLoading;
   bool get isCreating => _isCreating;
@@ -118,11 +120,17 @@ class IncidentProvider extends ChangeNotifier {
   }
 
   // AÑADIR ESTE NUEVO MÉTODO
-  Future<bool> closeIncident({required String incidentId, required String closingNote}) async {
+  Future<bool> closeIncident({
+    required String incidentId,
+    required String closingNote,
+  }) async {
     _isClosing = true;
     notifyListeners();
     try {
-      final updatedIncident = await _closeIncident.call(incidentId: incidentId, closingNote: closingNote);
+      final updatedIncident = await _closeIncident.call(
+        incidentId: incidentId,
+        closingNote: closingNote,
+      );
       _selectedIncident = updatedIncident;
       return true;
     } catch (e) {
@@ -132,5 +140,10 @@ class IncidentProvider extends ChangeNotifier {
       _isClosing = false;
       notifyListeners();
     }
+  }
+
+  void selectIncidentForDetail(Incident incident) {
+    _selectedIncidentForDetail = incident;
+    notifyListeners();
   }
 }
