@@ -5,6 +5,7 @@ class CustomTextFormField extends StatelessWidget {
   final String labelText;
   final String? Function(String?)? validator;
   final int maxLines;
+  final bool obscureText;
 
   const CustomTextFormField({
     super.key,
@@ -12,6 +13,7 @@ class CustomTextFormField extends StatelessWidget {
     required this.labelText,
     this.validator,
     this.maxLines = 1,
+    this.obscureText = false,
   });
 
   @override
@@ -24,6 +26,7 @@ class CustomTextFormField extends StatelessWidget {
           labelText: labelText,
         ),
         maxLines: maxLines,
+        obscureText: obscureText,
         // Usamos el validador que nos pasan, o uno por defecto que comprueba si está vacío.
         validator: validator ?? (value) {
           if (value == null || value.trim().isEmpty) {
