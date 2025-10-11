@@ -13,6 +13,7 @@ class MainShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
+    Text(authProvider.user?.name ?? 'Invitado'); // Ejemplo de uso del authProvider
 
     // Lógica para determinar el índice de la pestaña actual a partir de la ruta
     int getCurrentIndex(GoRouterState state) {
