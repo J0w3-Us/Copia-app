@@ -10,7 +10,7 @@ void main() async {
   // 4. Esta línea es crucial. Se asegura de que Flutter esté completamente
   //    listo para usarse antes de ejecutar cualquier otro código.
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   setPathUrlStrategy();
 
   // 5. 'await' le dice a la app que espere aquí hasta que la función 'setupDependencies'

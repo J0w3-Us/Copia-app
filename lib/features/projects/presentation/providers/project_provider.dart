@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../../../core/sync/sync_service.dart';
 import '../../../../domain/entities/project_entity.dart';
 import '../../../../domain/usecases/get_projects.dart';
 import '../../../../domain/usecases/create_project.dart';
@@ -7,9 +8,17 @@ import '../../../../domain/usecases/create_project.dart';
 class ProjectProvider extends ChangeNotifier {
   final GetProjects _getProjects;
   final CreateProject _createProject;
+  final SyncService? _syncService;
 
-  // Constructor que recibe el caso de uso.
-  ProjectProvider(this._getProjects, this._createProject);
+  // Constructor que recibe el caso de uso y opcionalmente SyncService
+  ProjectProvider(
+    this._getProjects,
+    this._createProject, {
+    SyncService? syncService,
+  }) : _syncService = syncService {
+    // Escuchar cambios en SyncService para auto-refrescar
+    _syncService?.addListener(_onSyncCompleted);
+  }
 
   // --- ESTADO DE LA UI ---
   bool _isLoading = false;
@@ -23,6 +32,39 @@ class ProjectProvider extends ChangeNotifier {
   bool get isCreating => _isCreating;
   List<Project> get projects => _projects;
   String? get error => _error;
+
+  /// Callback que se ejecuta cuando SyncService completa una sincronización
+  void _onSyncCompleted() {
+    final syncResult = _syncService?.lastSyncResult;
+    
+    // Solo refrescar si hubo sincronización exitosa de proyectos
+    if (syncResult != null && 
+        syncResult.syncedItems > 0 && 
+        !_isLoading) {
+      
+      // Verificar si se sincronizaron proyectos
+      final syncedProjects = _syncService?.pendingItems
+          .where((item) => item.type == 'project')
+          .length ?? 0;
+      
+      if (syncedProjects > 0 || syncResult.syncedItems > 0) {
+        // Auto-refrescar datos sin mostrar indicador de carga
+        _silentRefresh();
+      }
+    }
+  }
+
+  /// Refresca datos sin mostrar spinner de carga (para sincronización en background)
+  Future<void> _silentRefresh() async {
+    try {
+      final updatedProjects = await _getProjects.call();
+      _projects = updatedProjects;
+      notifyListeners(); // Actualiza UI automáticamente
+    } catch (e) {
+      // Error silencioso, no afecta la UX
+      debugPrint('🔄 Error en refresh silencioso: $e');
+    }
+  }
 
   /// Método para obtener la lista de proyectos.
   Future<void> fetchProjects() async {
@@ -51,17 +93,31 @@ class ProjectProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // 6. Llama al caso de uso para crear el proyecto.
+      // Llamar al caso de uso para crear el proyecto
       await _createProject.call(project);
-      // 7. Si tiene éxito, refresca la lista de proyectos para incluir el nuevo.
-      await fetchProjects();
-      return true; // Devuelve true en caso de éxito.
-    } catch (e) {
-      _error = e.toString();
-      return false; // Devuelve false en caso de error.
-    } finally {
+      
+      // Agregar el proyecto a la lista local inmediatamente
+      // (ya está guardado en la DB, solo actualizamos la UI)
+      _projects = [..._projects, project];
+      
+      // Notificar para actualizar la UI sin esperar a fetchProjects
       _isCreating = false;
       notifyListeners();
+      
+      // Opcionalmente, refrescar en background para obtener datos del servidor
+      // Esto no bloqueará la UI y el merge inteligente protegerá el proyecto local
+      fetchProjects().then((_) {
+        // Refresh completado en background
+      }).catchError((e) {
+        // Si falla, no importa, ya tenemos el proyecto local
+      });
+      
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      _isCreating = false;
+      notifyListeners();
+      return false;
     }
   }
 
@@ -71,5 +127,12 @@ class ProjectProvider extends ChangeNotifier {
   void selectProject(Project project) {
     _selectedProject = project;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    // Remover listener de SyncService al destruir el provider
+    _syncService?.removeListener(_onSyncCompleted);
+    super.dispose();
   }
 }

@@ -1,46 +1,139 @@
+import 'package:flutter/foundation.dart';
+import '../../core/utils/app_logger.dart';
+import '../../core/utils/network_info.dart';
 import '../../domain/entities/project_entity.dart';
 import '../../domain/repositories/project_repository.dart';
-import '../datasources/remote/mock_project_datasource.dart';
+import '../datasources/local/project_local_datasource.dart';
+import '../datasources/remote/project_remote_datasource.dart';
 import '../models/project_model.dart';
 
-/// Esta clase es la implementación concreta del contrato ProjectRepository.
 class ProjectRepositoryImpl implements ProjectRepository {
-  final ProjectDataSource dataSource;
+  final ProjectRemoteDataSource remoteDataSource;
+  final ProjectLocalDataSource localDataSource;
+  final NetworkInfo networkInfo;
 
-  // Recibe una instancia de la fuente de datos.
-  ProjectRepositoryImpl(this.dataSource);
+  ProjectRepositoryImpl({
+    required this.remoteDataSource,
+    required this.localDataSource,
+    required this.networkInfo,
+  });
 
   @override
   Future<List<Project>> getProjects() async {
-    try {
-      // 1. Llama a la fuente de datos para obtener los modelos.
-      final projectModels = await dataSource.getProjects();
-      // 2. Devuelve los modelos. Como ProjectModel extiende Project, son compatibles.
-      //    En un caso real, aquí podrías convertir de Modelo a Entidad si fueran diferentes.
-      return projectModels;
-    } catch (e) {
-      // Aquí manejarías los errores (ej. de red).
-      throw Exception('Error al obtener los proyectos: $e');
+    AppLogger.repository('═══ getProjects() iniciado ═══');
+    
+    // Para Web, solo datos remotos (sin persistencia local)
+    if (kIsWeb) {
+      AppLogger.repository('Plataforma Web detectada. Obteniendo solo datos remotos...');
+      try {
+        final projects = await remoteDataSource.getProjects();
+        AppLogger.repository('✓ ${projects.length} proyectos obtenidos desde remoto (Web)');
+        return projects;
+      } catch (e) {
+        AppLogger.repository('Error al obtener proyectos remotos en Web: $e', isError: true);
+        rethrow;
+      }
+    }
+
+    // Estrategia Offline-First para plataformas móviles/desktop
+    final isOnline = await networkInfo.checkConnection();
+    AppLogger.repository('Estado de conexión: ${isOnline ? "ONLINE" : "OFFLINE"}');
+
+    if (isOnline) {
+      AppLogger.repository('Modo ONLINE: Intentando sincronizar con servidor...');
+      try {
+        // Verificar proyectos locales antes de sincronizar
+        final localProjects = await localDataSource.getProjects();
+        final pendingProjects = await localDataSource.getPendingProjects();
+        AppLogger.repository('Estado local antes de sincronizar:');
+        AppLogger.repository('  - Total proyectos locales: ${localProjects.length}');
+        AppLogger.repository('  - Proyectos pendientes: ${pendingProjects.length}');
+        
+        // Obtener datos del servidor
+        final remoteProjects = await remoteDataSource.getProjects();
+        AppLogger.repository('✓ ${remoteProjects.length} proyectos obtenidos desde servidor');
+
+        // Actualizar caché local con merge inteligente
+        await localDataSource.cacheProjects(remoteProjects, fromRemote: true);
+        AppLogger.repository('✓ Caché local actualizada con merge inteligente');
+
+        // Verificar resultado del merge
+        final finalLocalProjects = await localDataSource.getProjects();
+        AppLogger.repository('Estado local después del merge:');
+        AppLogger.repository('  - Total proyectos: ${finalLocalProjects.length}');
+        
+        return finalLocalProjects;
+      } catch (e) {
+        AppLogger.repository(
+          'Error al obtener datos remotos. Recurriendo a caché local...', 
+          isError: true
+        );
+        AppLogger.error('', error: e, category: AppLogger.categoryRepository);
+
+        // Fallback a caché local si falla el servidor
+        final cachedProjects = await localDataSource.getProjects();
+        AppLogger.repository('✓ ${cachedProjects.length} proyectos obtenidos desde caché');
+        return cachedProjects;
+      }
+    } else {
+      AppLogger.repository('Modo OFFLINE: Obteniendo datos desde caché local...');
+      final cachedProjects = await localDataSource.getProjects();
+      AppLogger.repository('✓ ${cachedProjects.length} proyectos obtenidos desde caché');
+      return cachedProjects;
     }
   }
 
   @override
   Future<void> createProject(Project project) async {
+    AppLogger.repository('═══ createProject() iniciado ═══');
+    AppLogger.repository('Proyecto: ${project.name}');
+
+    // PASO 1: SIEMPRE guardar en local primero (Offline-First)
     try {
-      // 1. Convierte la entidad 'Project' a un 'ProjectModel'.
-      //    Esto es necesario porque la fuente de datos solo entiende de modelos.
-      final projectModel = ProjectModel(
-        id: project.id,
-        name: project.name,
-        location: project.location,
-        startDate: project.startDate,
-        endDate: project.endDate,
-      );
-      // 2. Llama a la fuente de datos para crear el proyecto.
-      await dataSource.createProject(projectModel);
+      await localDataSource.saveProject(project, pendingSync: true);
+      AppLogger.repository('✓ Proyecto guardado localmente (pendingSync: true)');
     } catch (e) {
-      // Manejo de errores.
-      throw Exception('Error al crear el proyecto: $e');
+      AppLogger.repository('Error crítico al guardar en local: $e', isError: true);
+      throw Exception('No se pudo guardar el proyecto localmente: $e');
     }
+
+    // PASO 2: Intentar sincronizar con el servidor si hay conexión
+    final isOnline = await networkInfo.checkConnection();
+    
+    if (isOnline) {
+      AppLogger.repository('Conexión disponible. Intentando sincronizar con servidor...');
+      try {
+        final projectModel = ProjectModel(
+          id: project.id,
+          name: project.name,
+          location: project.location,
+          startDate: project.startDate,
+          endDate: project.endDate,
+        );
+
+        await remoteDataSource.createProject(projectModel);
+        AppLogger.repository('✓ Proyecto sincronizado con servidor');
+
+        // Marcar como sincronizado en local
+        await localDataSource.markAsSynced(project.id);
+        AppLogger.repository('✓ Proyecto marcado como sincronizado localmente');
+      } catch (e) {
+        // Si la API falla estando online, el proyecto queda pendiente
+        // NO lanzamos la excepción porque el guardado local fue exitoso
+        AppLogger.repository(
+          '⚠️ API falló. Proyecto guardado localmente, sincronización pendiente.',
+          isError: false,
+        );
+        AppLogger.warning('Error de sincronización: $e', 
+            category: AppLogger.categoryRepository);
+        
+        // IMPORTANTE: No lanzar excepción aquí.
+        // El proyecto está guardado localmente y se sincronizará después.
+      }
+    } else {
+      AppLogger.repository('Sin conexión. Proyecto quedará pendiente de sincronización.');
+    }
+
+    AppLogger.repository('═══ createProject() completado ═══');
   }
 }

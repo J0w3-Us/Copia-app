@@ -92,7 +92,7 @@ class _DashboardWebView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<DashboardProvider>();
+    // final provider = context.read<DashboardProvider>();
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(

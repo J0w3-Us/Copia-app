@@ -8,6 +8,7 @@ import '../../features/projects/presentation/screens/project_list_screen.dart';
 import '../../features/projects/presentation/screens/add_project_screen.dart';
 import '../../features/incidents/presentation/screens/add_incident_screen.dart';
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
+import '../../features/sync/presentation/screens/sync_screen.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import 'main_shell.dart';
@@ -36,6 +37,10 @@ final GoRouter router = GoRouter(
         GoRoute(
           path: '/projects',
           builder: (context, state) => const ProjectListScreen(),
+        ),
+        GoRoute(
+          path: '/sync',
+          builder: (context, state) => const SyncScreen(),
         ),
         GoRoute(
           path: '/add-project',
