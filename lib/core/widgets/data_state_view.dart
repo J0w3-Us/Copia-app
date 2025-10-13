@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
+import 'data_state_handler.dart';
 
-/// Un widget genérico para manejar y mostrar estados comunes de datos (carga, error, éxito).
+/// Wrapper de compatibilidad para la API existente `DataStateView`.
+/// Mantiene la misma firma antigua (lista de datos y contentBuilder que recibe List<T),
+/// pero delega la lógica a `DataStateHandler` que es más flexible.
 class DataStateView<T> extends StatelessWidget {
-  /// El estado de carga. Si es true, muestra un CircularProgressIndicator.
   final bool isLoading;
-  /// El mensaje de error. Si no es nulo, muestra un mensaje de error.
   final String? error;
-  /// Los datos a mostrar. Se usa para verificar si la lista de contenido está vacía.
   final List<T> data;
-  /// Una función que construye el widget a mostrar cuando hay datos y no hay errores.
   final Widget Function(List<T> data) contentBuilder;
-  /// El mensaje a mostrar cuando la lista de datos está vacía.
   final String emptyMessage;
 
   const DataStateView({
@@ -24,22 +22,13 @@ class DataStateView<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (error != null) {
-      return Center(
-        child: Text(
-          'Ocurrió un error: $error',
-          style: const TextStyle(color: Colors.red),
-          textAlign: TextAlign.center,
-        ),
-      );
-    }
-    if (data.isEmpty) {
-      return Center(child: Text(emptyMessage));
-    }
-    // Si todo está bien, construye el contenido principal.
-    return contentBuilder(data);
+    return DataStateHandler<List<T>>(
+      isLoading: isLoading,
+      error: error,
+      data: data,
+      contentBuilder: (list) => contentBuilder(list),
+      emptyBuilder: () => Center(child: Text(emptyMessage)),
+      isEmpty: (d) => d == null || d.isEmpty,
+    );
   }
 }
