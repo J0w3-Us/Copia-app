@@ -15,7 +15,7 @@ class _LoginFormState extends State<LoginForm> {
   // --- TU LÓGICA DE ESTADO (COPIADA DIRECTAMENTE) ---
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController(text: 'admin@strop.com');
-  final _passwordController = TextEditingController(text: '123456');
+  final _passwordController = TextEditingController(text: 'Admin123');
   bool _isLoading = false;
 
   @override
