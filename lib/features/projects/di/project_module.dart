@@ -1,7 +1,6 @@
-import 'package:flutter/foundation.dart';
-
 import 'package:get_it/get_it.dart';
 import '../../../core/sync/sync_service.dart';
+import '../../../core/utils/platform_helper.dart';
 import '../../../data/datasources/local/app_database.dart';
 import '../../../data/datasources/local/project_local_datasource.dart';
 import '../../../data/datasources/local/project_local_datasource_impl.dart';
@@ -18,18 +17,22 @@ import '../presentation/providers/project_provider.dart';
 final sl = GetIt.instance;
 
 /// Registra las dependencias relacionadas con los proyectos.
+/// 
+/// Mobile: Registra datasources locales (Drift) y remotas (API)
+/// Web/Desktop: Solo registra datasources remotas (API)
 void setupProjectDependencies() {
-  // DataSources
+  // DataSources Remote (todas las plataformas)
   sl.registerLazySingleton<ProjectRemoteDataSource>(
     () => ProjectRemoteDataSourceImpl(sl()),
   );
 
-  if (!kIsWeb) {
+  // DataSources Local (SOLO Mobile)
+  if (PlatformHelper.isMobile) {
     sl.registerLazySingleton<ProjectLocalDataSource>(
       () => ProjectLocalDataSourceImpl(sl<AppDatabase>()),
     );
   } else {
-    // Implementación "falsa" para la web que no hace nada.
+    // Implementación "falsa" para Web/Desktop (no tienen persistencia local)
     sl.registerLazySingleton<ProjectLocalDataSource>(() => _FakeProjectLocalDataSource());
   }
 
@@ -53,7 +56,7 @@ void setupProjectDependencies() {
     () => ProjectProvider(
       sl<GetProjects>(),
       sl<CreateProject>(),
-      syncService: kIsWeb ? null : sl<SyncService>(),
+      syncService: PlatformHelper.isMobile ? sl<SyncService>() : null,
     ),
   );
 }

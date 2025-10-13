@@ -1,11 +1,11 @@
 // lib/core/navigation/main_shell.dart
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../core/sync/sync_service.dart';
 import '../widgets/responsive_layout.dart';
+import '../utils/platform_helper.dart';
 
 class MainShell extends StatelessWidget {
   final Widget child;
@@ -57,8 +57,8 @@ class MainShell extends StatelessWidget {
               icon: Icon(Icons.folder),
               label: 'Proyectos',
             ),
-            // Badge con contador de items pendientes (solo móvil, no-web)
-            if (!kIsWeb)
+            // Badge con contador de items pendientes (solo móvil con sincronización)
+            if (PlatformHelper.isMobile)
               BottomNavigationBarItem(
                 icon: _buildSyncBadge(context),
                 label: 'Sincronizar',
@@ -93,8 +93,8 @@ class MainShell extends StatelessWidget {
                   selectedIcon: Icon(Icons.folder),
                   label: Text('Proyectos'),
                 ),
-                // Badge con contador de items pendientes (solo no-web)
-                if (!kIsWeb)
+                // Badge con contador de items pendientes (solo móvil con sincronización)
+                if (PlatformHelper.isMobile)
                   NavigationRailDestination(
                     icon: _buildSyncBadge(context),
                     selectedIcon: _buildSyncBadge(context, selected: true),
@@ -112,8 +112,9 @@ class MainShell extends StatelessWidget {
 
   /// Badge que muestra el contador de items pendientes de sincronización
   Widget _buildSyncBadge(BuildContext context, {bool selected = false}) {
-    // Solo mostrar en plataformas no-web donde hay sincronización
-    if (kIsWeb) {
+    // Solo debe llamarse en plataformas móviles con sincronización
+    // Este método NO debe ejecutarse en Web o Desktop
+    if (!PlatformHelper.isMobile) {
       return const Icon(Icons.sync);
     }
 

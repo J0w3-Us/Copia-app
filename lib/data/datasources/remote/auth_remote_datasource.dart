@@ -43,18 +43,14 @@ class AuthRemoteDataSource implements AuthDataSource {
       final userData = data['user'];
       final tokensData = data['tokens'];
       
-      // Guardar tokens
-      await _tokenStorage.saveTokens(
-        accessToken: tokensData['accessToken'],
-        refreshToken: tokensData['refreshToken'],
-      );
-      
-      // Guardar información del usuario
-      await _tokenStorage.saveUserData(
-        userId: userData['id'],
-        email: userData['email'],
-        role: userData['role'],
-      );
+      // Guardar tokens y caché de usuario en paralelo (métodos atómicos)
+      await Future.wait([
+        _tokenStorage.saveAccessToken(tokensData['accessToken']),
+        _tokenStorage.saveRefreshToken(tokensData['refreshToken']),
+        _tokenStorage.saveUserId(userData['id']),
+        _tokenStorage.saveUserEmail(userData['email']),
+        _tokenStorage.saveUserRole(userData['role']),
+      ]);
       
       // Convertir a modelo
       final user = UserModel.fromJson(userData);

@@ -1,7 +1,6 @@
-import 'package:flutter/foundation.dart';
-
 import 'package:get_it/get_it.dart';
 import '../../../core/sync/sync_service.dart';
+import '../../../core/utils/platform_helper.dart';
 import '../../../data/datasources/local/app_database.dart';
 import '../../../data/datasources/local/incident_local_datasource.dart';
 import '../../../data/datasources/local/incident_local_datasource_impl.dart';
@@ -21,17 +20,22 @@ import '../presentation/providers/incident_provider.dart';
 final sl = GetIt.instance;
 
 /// Registra las dependencias relacionadas con las incidencias.
+/// 
+/// Mobile: Registra datasources locales (Drift) y remotas (API)
+/// Web/Desktop: Solo registra datasources remotas (API)
 void setupIncidentDependencies() {
-  // DataSources
+  // DataSources Remote (todas las plataformas)
   sl.registerLazySingleton<IncidentRemoteDataSource>(
     () => IncidentRemoteDataSourceImpl(sl()),
   );
 
-  if (!kIsWeb) {
+  // DataSources Local (SOLO Mobile)
+  if (PlatformHelper.isMobile) {
     sl.registerLazySingleton<IncidentLocalDataSource>(
       () => IncidentLocalDataSourceImpl(sl<AppDatabase>()),
     );
   } else {
+    // Implementación "falsa" para Web/Desktop (no tienen persistencia local)
     sl.registerLazySingleton<IncidentLocalDataSource>(() => _FakeIncidentLocalDataSource());
   }
 
@@ -60,7 +64,7 @@ void setupIncidentDependencies() {
       sl<GetIncidentById>(),
       sl<AssignIncident>(),
       sl<CloseIncident>(),
-      syncService: kIsWeb ? null : sl<SyncService>(),
+      syncService: PlatformHelper.isMobile ? sl<SyncService>() : null,
     ),
   );
 }

@@ -1,10 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'core/di/injector.dart';
 import 'core/navigation/app_router.dart';
 import 'core/sync/sync_service.dart';
 import 'core/utils/network_info.dart';
+import 'core/utils/platform_helper.dart';
 import 'features/incidents/presentation/providers/incident_provider.dart';
 import 'features/projects/presentation/providers/project_provider.dart';
 import 'core/theme/app_theme.dart';
@@ -23,8 +23,9 @@ class StropApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => sl<ProjectProvider>()),
         ChangeNotifierProvider(create: (_) => sl<IncidentProvider>()),
         ChangeNotifierProvider(create: (_) => sl<DashboardProvider>()),
-        // Providers de sincronización (solo para plataformas no-web)
-        if (!kIsWeb) ...[
+        // Providers de sincronización (SOLO para plataformas móviles)
+        // Web y Desktop usan solo API remota, no necesitan SyncService
+        if (PlatformHelper.isMobile) ...[
           Provider.value(value: sl<NetworkInfo>()),
           ChangeNotifierProvider.value(value: sl<SyncService>()),
         ],

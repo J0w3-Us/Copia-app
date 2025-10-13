@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/sync/sync_service.dart';
 import '../../../../core/utils/network_info.dart';
+import '../../../../core/utils/platform_helper.dart';
 
 /// Pantalla que muestra los items pendientes de sincronización
 /// y permite sincronizar manualmente.
@@ -11,6 +12,41 @@ class SyncScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Esta pantalla solo está disponible en plataformas móviles con sincronización local
+    if (!PlatformHelper.isMobile) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Sincronización'),
+        ),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.info_outline,
+                size: 64,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Sincronización no disponible',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 8),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  'La sincronización local solo está disponible en dispositivos móviles. '
+                  'Web y Desktop trabajan directamente con la API.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Sincronización'),

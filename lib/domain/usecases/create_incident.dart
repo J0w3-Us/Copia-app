@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import '../entities/incident_entity.dart';
 import '../repositories/incident_repository.dart';
 import '../../core/utils/app_logger.dart';
+import '../../core/utils/platform_helper.dart';
 
 /// Caso de uso para crear una incidencia.
 /// 
@@ -15,6 +15,7 @@ class CreateIncident {
 
   Future<void> call(Incident incident) async {
     AppLogger.info('═══ CreateIncident UseCase iniciado ═══', category: AppLogger.categoryRepository);
+    AppLogger.info('Plataforma: ${PlatformHelper.platformName}', category: AppLogger.categoryRepository);
 
     // Validación de negocio
     if (incident.description.trim().isEmpty) {
@@ -22,8 +23,8 @@ class CreateIncident {
     }
 
     // Web/Desktop: Solo API remota
-    if (kIsWeb) {
-      AppLogger.info('Plataforma Web detectada. Creando incidencia en API...', category: AppLogger.categoryRepository);
+    if (PlatformHelper.useOnlyApi) {
+      AppLogger.info('Creando incidencia en API...', category: AppLogger.categoryRepository);
       try {
         await repository.createIncidentRemote(incident.projectId, incident);
         AppLogger.info('✓ Incidencia creada en servidor', category: AppLogger.categoryRepository);

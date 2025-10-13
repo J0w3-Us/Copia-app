@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import '../entities/project_entity.dart';
 import '../repositories/project_repository.dart';
 import '../../core/utils/app_logger.dart';
+import '../../core/utils/platform_helper.dart';
 
 /// Caso de uso específico para la acción de crear un nuevo proyecto.
 /// 
@@ -21,6 +21,7 @@ class CreateProject {
   Future<void> call(Project project) async {
     AppLogger.info('═══ CreateProject UseCase iniciado ═══', category: AppLogger.categoryRepository);
     AppLogger.info('Proyecto: ${project.name}', category: AppLogger.categoryRepository);
+    AppLogger.info('Plataforma: ${PlatformHelper.platformName}', category: AppLogger.categoryRepository);
 
     // Validaciones de negocio
     if (project.name.isEmpty) {
@@ -31,8 +32,8 @@ class CreateProject {
     }
 
     // Web/Desktop: Solo API remota
-    if (kIsWeb) {
-      AppLogger.info('Plataforma Web detectada. Creando proyecto en API...', category: AppLogger.categoryRepository);
+    if (PlatformHelper.useOnlyApi) {
+      AppLogger.info('Creando proyecto en API...', category: AppLogger.categoryRepository);
       try {
         await repository.createProjectRemote(project);
         AppLogger.info('✓ Proyecto creado en servidor', category: AppLogger.categoryRepository);

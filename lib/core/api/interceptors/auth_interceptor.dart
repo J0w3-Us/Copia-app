@@ -24,7 +24,13 @@ class AuthInterceptor extends Interceptor {
     
     if (!isPublic) {
       // Añadir token a la petición
+      AppLogger.debug('[AuthInterceptor] Intentando leer token para: ${options.path}', 
+        category: AppLogger.categoryAuth);
+      
       final accessToken = await _tokenStorage.getAccessToken();
+      
+      AppLogger.debug('[AuthInterceptor] Token leído: ${accessToken != null ? "SÍ (${accessToken.length} chars)" : "NULL"}', 
+        category: AppLogger.categoryAuth);
       
       if (accessToken != null) {
         options.headers['Authorization'] = 'Bearer $accessToken';
