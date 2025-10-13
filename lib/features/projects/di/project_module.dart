@@ -12,6 +12,7 @@ import '../../../domain/entities/project_entity.dart';
 import '../../../domain/repositories/project_repository.dart';
 import '../../../domain/usecases/create_project.dart';
 import '../../../domain/usecases/get_projects.dart';
+import '../../../domain/usecases/sync_projects.dart';
 import '../presentation/providers/project_provider.dart';
 
 final sl = GetIt.instance;
@@ -42,7 +43,9 @@ void setupProjectDependencies() {
   );
 
   // UseCases
-  sl.registerFactory(() => GetProjects(sl()));
+  // Register Sync use case then expose GetProjects facade which delegates to it
+  sl.registerFactory(() => SyncProjectsUseCase(sl()));
+  sl.registerFactory(() => GetProjects(sl<SyncProjectsUseCase>()));
   sl.registerFactory(() => CreateProject(sl()));
 
   // Provider

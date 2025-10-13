@@ -7,7 +7,10 @@ import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/main_app_bar.dart';
 import '../providers/project_provider.dart';
 import '../widgets/project_list_item.dart';
-import '../../../../core/widgets/data_state_view.dart';
+import '../../../../domain/entities/project_entity.dart';
+import '../../../../core/widgets/list_data_view.dart';
+import '../../../../core/widgets/data_state_handler.dart';
+import '../../../../core/widgets/list_skeleton.dart';
 import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../widgets/project_detail_view.dart'; // Importa el nuevo widget
 
@@ -49,19 +52,26 @@ class _ProjectListMobileView extends StatelessWidget {
         title: 'Proyectos',
         showLogout: false, // El logout ahora está en el MainShell web
       ),
-      body: DataStateView(
-        // ... (tu DataStateView existente)
-        contentBuilder: (projects) {
-          return ListView.builder(
-            itemCount: projects.length,
-            itemBuilder: (context, index) {
-              return ProjectListItem(
-                project: projects[index],
-                onTap: () => context.push('/project/${projects[index].id}', extra: projects[index].name),
-              );
-            },
-          );
-        }, isLoading: projectProvider.isLoading, error: projectProvider.error, data: projectProvider.projects, emptyMessage: 'No hay proyectos.',
+      body: ListDataView<Project>(
+        isLoading: projectProvider.isLoading,
+        error: projectProvider.error,
+        data: projectProvider.projects,
+        onRefresh: () async => context.read<ProjectProvider>().fetchProjects(),
+        onRetry: () => context.read<ProjectProvider>().fetchProjects(),
+        itemBuilder: (context, project, index) => ProjectListItem(
+          project: project,
+          onTap: () => context.push('/project/${project.id}', extra: project.name),
+        ),
+        emptyBuilder: () => Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text('No hay proyectos.'),
+              const SizedBox(height: 12),
+              ElevatedButton(onPressed: () => context.push('/add-project'), child: const Text('Crear proyecto')),
+            ],
+          ),
+        ),
       ),
       floatingActionButton: authProvider.isAdmin
           ? FloatingActionButton(
@@ -98,11 +108,34 @@ class _ProjectListWebView extends StatelessWidget {
             )
         ],
       ),
-      body: DataStateView(
+      body: DataStateHandler<List<Project>>(
         isLoading: projectProvider.isLoading,
         error: projectProvider.error,
         data: projectProvider.projects,
-        emptyMessage: 'No hay proyectos.',
+        loadingBuilder: () => const ListSkeleton(),
+        errorBuilder: (err) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('Ocurrió un error: $err', textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                ElevatedButton(onPressed: () => context.read<ProjectProvider>().fetchProjects(), child: const Text('Reintentar')),
+              ],
+            ),
+          ),
+        ),
+        emptyBuilder: () => Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text('No hay proyectos.'),
+              const SizedBox(height: 12),
+              ElevatedButton(onPressed: () => context.push('/add-project'), child: const Text('Crear proyecto')),
+            ],
+          ),
+        ),
         contentBuilder: (projects) {
           return Row(
             children: [

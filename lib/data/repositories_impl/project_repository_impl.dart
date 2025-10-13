@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-import '../../core/utils/app_logger.dart';
 import '../../core/utils/network_info.dart';
 import '../../domain/entities/project_entity.dart';
 import '../../domain/repositories/project_repository.dart';
@@ -20,120 +18,52 @@ class ProjectRepositoryImpl implements ProjectRepository {
 
   @override
   Future<List<Project>> getProjects() async {
-    AppLogger.repository('═══ getProjects() iniciado ═══');
-    
-    // Para Web, solo datos remotos (sin persistencia local)
-    if (kIsWeb) {
-      AppLogger.repository('Plataforma Web detectada. Obteniendo solo datos remotos...');
-      try {
-        final projects = await remoteDataSource.getProjects();
-        AppLogger.repository('✓ ${projects.length} proyectos obtenidos desde remoto (Web)');
-        return projects;
-      } catch (e) {
-        AppLogger.repository('Error al obtener proyectos remotos en Web: $e', isError: true);
-        rethrow;
-      }
-    }
+    // Delegamos al datasource local por defecto. La orquestación de sincronización
+    // se realiza en un UseCase/SyncService para respetar Separation of Concerns.
+    return await localDataSource.getProjects();
+  }
 
-    // Estrategia Offline-First para plataformas móviles/desktop
-    final isOnline = await networkInfo.checkConnection();
-    AppLogger.repository('Estado de conexión: ${isOnline ? "ONLINE" : "OFFLINE"}');
+  // ============================================================
+  // Métodos atómicos para composición en UseCases
+  // ============================================================
 
-    if (isOnline) {
-      AppLogger.repository('Modo ONLINE: Intentando sincronizar con servidor...');
-      try {
-        // Verificar proyectos locales antes de sincronizar
-        final localProjects = await localDataSource.getProjects();
-        final pendingProjects = await localDataSource.getPendingProjects();
-        AppLogger.repository('Estado local antes de sincronizar:');
-        AppLogger.repository('  - Total proyectos locales: ${localProjects.length}');
-        AppLogger.repository('  - Proyectos pendientes: ${pendingProjects.length}');
-        
-        // Obtener datos del servidor
-        final remoteProjects = await remoteDataSource.getProjects();
-        AppLogger.repository('✓ ${remoteProjects.length} proyectos obtenidos desde servidor');
-
-        // Actualizar caché local con merge inteligente
-        await localDataSource.cacheProjects(remoteProjects, fromRemote: true);
-        AppLogger.repository('✓ Caché local actualizada con merge inteligente');
-
-        // Verificar resultado del merge
-        final finalLocalProjects = await localDataSource.getProjects();
-        AppLogger.repository('Estado local después del merge:');
-        AppLogger.repository('  - Total proyectos: ${finalLocalProjects.length}');
-        
-        return finalLocalProjects;
-      } catch (e) {
-        AppLogger.repository(
-          'Error al obtener datos remotos. Recurriendo a caché local...', 
-          isError: true
-        );
-        AppLogger.error('', error: e, category: AppLogger.categoryRepository);
-
-        // Fallback a caché local si falla el servidor
-        final cachedProjects = await localDataSource.getProjects();
-        AppLogger.repository('✓ ${cachedProjects.length} proyectos obtenidos desde caché');
-        return cachedProjects;
-      }
-    } else {
-      AppLogger.repository('Modo OFFLINE: Obteniendo datos desde caché local...');
-      final cachedProjects = await localDataSource.getProjects();
-      AppLogger.repository('✓ ${cachedProjects.length} proyectos obtenidos desde caché');
-      return cachedProjects;
-    }
+  @override
+  Future<List<Project>> getRemoteProjects() async {
+    final models = await remoteDataSource.getProjects();
+    // ProjectModel extends Project, por lo que el cast es válido
+    return models.cast<Project>();
   }
 
   @override
-  Future<void> createProject(Project project) async {
-    AppLogger.repository('═══ createProject() iniciado ═══');
-    AppLogger.repository('Proyecto: ${project.name}');
+  Future<List<Project>> getLocalProjects() async => await localDataSource.getProjects();
 
-    // PASO 1: SIEMPRE guardar en local primero (Offline-First)
-    try {
-      await localDataSource.saveProject(project, pendingSync: true);
-      AppLogger.repository('✓ Proyecto guardado localmente (pendingSync: true)');
-    } catch (e) {
-      AppLogger.repository('Error crítico al guardar en local: $e', isError: true);
-      throw Exception('No se pudo guardar el proyecto localmente: $e');
-    }
+  @override
+  Future<void> saveProjectsLocally(List<Project> projects) async {
+    await localDataSource.cacheProjects(projects, fromRemote: true);
+  }
 
-    // PASO 2: Intentar sincronizar con el servidor si hay conexión
-    final isOnline = await networkInfo.checkConnection();
-    
-    if (isOnline) {
-      AppLogger.repository('Conexión disponible. Intentando sincronizar con servidor...');
-      try {
-        final projectModel = ProjectModel(
-          id: project.id,
-          name: project.name,
-          location: project.location,
-          startDate: project.startDate,
-          endDate: project.endDate,
-        );
+  @override
+  Future<bool> isOnline() async => await networkInfo.checkConnection();
 
-        await remoteDataSource.createProject(projectModel);
-        AppLogger.repository('✓ Proyecto sincronizado con servidor');
+  @override
+  Future<void> createProjectLocal(Project project, {bool pendingSync = true}) async {
+    await localDataSource.saveProject(project, pendingSync: pendingSync);
+  }
 
-        // Marcar como sincronizado en local
-        await localDataSource.markAsSynced(project.id);
-        AppLogger.repository('✓ Proyecto marcado como sincronizado localmente');
-      } catch (e) {
-        // Si la API falla estando online, el proyecto queda pendiente
-        // NO lanzamos la excepción porque el guardado local fue exitoso
-        AppLogger.repository(
-          '⚠️ API falló. Proyecto guardado localmente, sincronización pendiente.',
-          isError: false,
-        );
-        AppLogger.warning('Error de sincronización: $e', 
-            category: AppLogger.categoryRepository);
-        
-        // IMPORTANTE: No lanzar excepción aquí.
-        // El proyecto está guardado localmente y se sincronizará después.
-      }
-    } else {
-      AppLogger.repository('Sin conexión. Proyecto quedará pendiente de sincronización.');
-    }
+  @override
+  Future<void> createProjectRemote(Project project) async {
+    final projectModel = ProjectModel(
+      id: project.id,
+      name: project.name,
+      location: project.location,
+      startDate: project.startDate,
+      endDate: project.endDate,
+    );
+    await remoteDataSource.createProject(projectModel);
+  }
 
-    AppLogger.repository('═══ createProject() completado ═══');
+  @override
+  Future<void> markProjectAsSynced(String projectId) async {
+    await localDataSource.markAsSynced(projectId);
   }
 }

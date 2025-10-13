@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/widgets/main_app_bar.dart';
 import '../../../../core/widgets/responsive_layout.dart';
-import '../../../../core/widgets/data_state_view.dart';
+import '../../../../core/widgets/list_data_view.dart';
+import '../../../../core/widgets/data_state_handler.dart';
+import '../../../../core/widgets/list_skeleton.dart';
 import '../providers/incident_provider.dart';
 import '../widgets/incident_list_item.dart';
 import '../widgets/incident_detail_view.dart'; // <-- IMPORTAR NUEVO WIDGET
@@ -66,23 +68,26 @@ class _IncidentListMobileView extends StatelessWidget {
         title: 'Incidencias: $projectName',
         showBack: true,
       ),
-      body: DataStateView<dynamic>(
+      body: ListDataView<dynamic>(
         isLoading: provider.isLoading,
         error: provider.error,
         data: provider.incidents,
-        emptyMessage: 'No hay incidencias para este proyecto.',
-        contentBuilder: (incidents) {
-          return ListView.builder(
-            itemCount: incidents.length,
-            itemBuilder: (context, index) {
-              final incident = incidents[index];
-              return IncidentListItem(
-                incident: incident,
-                onTap: () => context.push('/incident/${incident.id}'),
-              );
-            },
-          );
-        },
+        onRefresh: () async => context.read<IncidentProvider>().fetchIncidents(projectId),
+        onRetry: () => context.read<IncidentProvider>().fetchIncidents(projectId),
+        itemBuilder: (context, incident, index) => IncidentListItem(
+          incident: incident,
+          onTap: () => context.push('/incident/${incident.id}'),
+        ),
+        emptyBuilder: () => Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text('No hay incidencias para este proyecto.'),
+              const SizedBox(height: 12),
+              ElevatedButton(onPressed: () => context.push('/project/$projectId/add-incident'), child: const Text('Crear incidencia')),
+            ],
+          ),
+        ),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => context.push('/project/$projectId/add-incident'),
@@ -118,11 +123,34 @@ class _IncidentListWebView extends StatelessWidget {
           )
         ],
       ),
-      body: DataStateView<dynamic>(
+      body: DataStateHandler<List<dynamic>>(
         isLoading: provider.isLoading,
         error: provider.error,
         data: provider.incidents,
-        emptyMessage: 'Selecciona un proyecto para ver sus incidencias.',
+        loadingBuilder: () => const ListSkeleton(),
+        errorBuilder: (err) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('Ocurrió un error: $err', textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                ElevatedButton(onPressed: () => context.read<IncidentProvider>().fetchIncidents(projectId), child: const Text('Reintentar')),
+              ],
+            ),
+          ),
+        ),
+        emptyBuilder: () => Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text('Selecciona un proyecto para ver sus incidencias.'),
+              const SizedBox(height: 12),
+              ElevatedButton(onPressed: () => context.push('/project/$projectId/add-incident'), child: const Text('Crear incidencia')),
+            ],
+          ),
+        ),
         contentBuilder: (incidents) {
           return Row(
             children: [

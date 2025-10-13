@@ -22,164 +22,32 @@ class IncidentRepositoryImpl implements IncidentRepository {
 
   @override
   Future<List<Incident>> getIncidentsForProject(String projectId) async {
-    AppLogger.repository('═══ getIncidentsForProject($projectId) iniciado ═══');
-
-    // Para Web, solo datos remotos (sin persistencia local)
-    if (kIsWeb) {
-      AppLogger.repository('Plataforma Web detectada. Obteniendo solo datos remotos...');
-      try {
-        final incidents = await remoteDataSource.getIncidentsForProject(projectId);
-        AppLogger.repository('✓ ${incidents.length} incidencias obtenidas desde remoto (Web)');
-        return incidents;
-      } catch (e) {
-        AppLogger.repository('Error al obtener incidencias remotas en Web: $e', isError: true);
-        rethrow;
-      }
-    }
-
-    // Estrategia Offline-First para plataformas móviles/desktop
-    final isOnline = await networkInfo.checkConnection();
-    AppLogger.repository('Estado de conexión: ${isOnline ? "ONLINE" : "OFFLINE"}');
-
-    if (isOnline) {
-      AppLogger.repository('Modo ONLINE: Intentando sincronizar con servidor...');
-      try {
-        // Obtener datos del servidor
-        final remoteIncidents = await remoteDataSource.getIncidentsForProject(projectId);
-        AppLogger.repository('✓ ${remoteIncidents.length} incidencias obtenidas desde servidor');
-
-        // Actualizar caché local
-        await localDataSource.cacheIncidents(remoteIncidents, fromRemote: true);
-        AppLogger.repository('✓ Caché local actualizada');
-
-        // Retornar datos locales (ahora incluyen los remotos)
-        final finalIncidents = await localDataSource.getIncidentsForProject(projectId);
-        AppLogger.repository('✓ ${finalIncidents.length} incidencias totales (incluye pending)');
-
-        return finalIncidents;
-      } catch (e) {
-        AppLogger.repository(
-          'Error al obtener datos remotos. Recurriendo a caché local...',
-          isError: true,
-        );
-        AppLogger.error('', error: e, category: AppLogger.categoryRepository);
-
-        // Fallback a caché local si falla el servidor
-        final cachedIncidents = await localDataSource.getIncidentsForProject(projectId);
-        AppLogger.repository('✓ ${cachedIncidents.length} incidencias obtenidas desde caché');
-        return cachedIncidents;
-      }
-    } else {
-      AppLogger.repository('Modo OFFLINE: Obteniendo datos desde caché local...');
-      final cachedIncidents = await localDataSource.getIncidentsForProject(projectId);
-      AppLogger.repository('✓ ${cachedIncidents.length} incidencias obtenidas desde caché');
-      return cachedIncidents;
-    }
+    // Delegamos al datasource local. La orquestación de sincronización
+    // se realiza en UseCases para respetar Separation of Concerns.
+    return await localDataSource.getIncidentsForProject(projectId);
   }
 
   @override
   Future<void> createIncident(Incident incident) async {
-    AppLogger.repository('═══ createIncident() iniciado ═══');
-    AppLogger.repository('Incidencia: ${incident.description}');
-
-    // PASO 1: SIEMPRE guardar en local primero (Offline-First)
-    try {
-      await localDataSource.saveIncident(incident, pendingSync: true);
-      AppLogger.repository('✓ Incidencia guardada localmente (pendingSync: true)');
-    } catch (e) {
-      AppLogger.repository('Error crítico al guardar en local: $e', isError: true);
-      throw Exception('No se pudo guardar la incidencia localmente: $e');
-    }
-
-    // PASO 2: Intentar sincronizar con el servidor si hay conexión
-    final isOnline = await networkInfo.checkConnection();
-
-    if (isOnline) {
-      AppLogger.repository('Conexión disponible. Intentando sincronizar con servidor...');
-      try {
-        final incidentModel = IncidentModel(
-          id: incident.id,
-          projectId: incident.projectId,
-          description: incident.description,
-          author: incident.author,
-          reportedDate: incident.reportedDate,
-          status: incident.status,
-          imageUrls: incident.imageUrls,
-          assignedTo: incident.assignedTo ?? '',
-          assignedToId: incident.assignedToId ?? '',
-          closingNote: incident.closingNote ?? '',
-        );
-
-        await remoteDataSource.createIncident(incident.projectId, incidentModel);
-        AppLogger.repository('✓ Incidencia sincronizada con servidor');
-
-        // Marcar como sincronizado en local
-        await localDataSource.markAsSynced(incident.id);
-        AppLogger.repository('✓ Incidencia marcada como sincronizada localmente');
-      } catch (e) {
-        AppLogger.repository(
-          'Error al sincronizar con servidor. Quedará pendiente para sync posterior.',
-          isError: true,
-        );
-        AppLogger.error('', error: e, category: AppLogger.categoryRepository);
-        // No lanzamos el error, el usuario ya tiene su incidencia guardada localmente
-      }
-    } else {
-      AppLogger.repository('Sin conexión. Incidencia quedará pendiente de sincronización.');
-    }
+    // Método simple que guarda local. La orquestación está en UseCases.
+    return await localDataSource.saveIncident(incident, pendingSync: true);
   }
 
   @override
   Future<Incident> getIncidentById(String incidentId) async {
-    AppLogger.repository('═══ getIncidentById($incidentId) iniciado ═══');
-
-    // Para Web, solo datos remotos
-    if (kIsWeb) {
-      try {
-        final incident = await remoteDataSource.getIncidentById(incidentId);
-        AppLogger.repository('✓ Incidencia obtenida desde remoto (Web)');
-        return incident;
-      } catch (e) {
-        AppLogger.repository('Error al obtener incidencia remota en Web: $e', isError: true);
-        rethrow;
-      }
+    // Primero intentar local
+    final localIncident = await localDataSource.getIncidentById(incidentId);
+    if (localIncident != null) {
+      return localIncident;
     }
-
-    // Estrategia Offline-First
+    
+    // Si no está local y hay conexión, obtener del servidor
     final isOnline = await networkInfo.checkConnection();
-
     if (isOnline) {
-      try {
-        // Intentar obtener del servidor primero
-        final remoteIncident = await remoteDataSource.getIncidentById(incidentId);
-        AppLogger.repository('✓ Incidencia obtenida desde servidor');
-
-        // Actualizar caché local
-        await localDataSource.updateIncident(remoteIncident, pendingSync: false);
-
-        return remoteIncident;
-      } catch (e) {
-        AppLogger.repository('Error al obtener desde servidor, buscando en local...', isError: true);
-
-        // Fallback a local
-        final localIncident = await localDataSource.getIncidentById(incidentId);
-        if (localIncident != null) {
-          AppLogger.repository('✓ Incidencia obtenida desde caché local');
-          return localIncident;
-        }
-
-        throw Exception('Incidencia no encontrada');
-      }
-    } else {
-      // Offline: buscar en local
-      final localIncident = await localDataSource.getIncidentById(incidentId);
-      if (localIncident != null) {
-        AppLogger.repository('✓ Incidencia obtenida desde caché local (OFFLINE)');
-        return localIncident;
-      }
-
-      throw Exception('Incidencia no encontrada (sin conexión)');
+      return await remoteDataSource.getIncidentById(incidentId);
     }
+
+    throw Exception('Incidencia no encontrada');
   }
 
   @override
@@ -297,5 +165,68 @@ class IncidentRepositoryImpl implements IncidentRepository {
     }
 
     throw Exception('Incidencia no encontrada localmente');
+  }
+
+  // ============================================================
+  // Métodos atómicos para composición en UseCases
+  // ============================================================
+
+  @override
+  Future<List<Incident>> getRemoteIncidentsForProject(String projectId) async {
+    return await remoteDataSource.getIncidentsForProject(projectId);
+  }
+
+  @override
+  Future<List<Incident>> getLocalIncidentsForProject(String projectId) async {
+    return await localDataSource.getIncidentsForProject(projectId);
+  }
+
+  @override
+  Future<void> saveIncidentsLocally(List<Incident> incidents) async {
+    final models = incidents.map((inc) => IncidentModel(
+      id: inc.id,
+      projectId: inc.projectId,
+      description: inc.description,
+      author: inc.author,
+      reportedDate: inc.reportedDate,
+      status: inc.status,
+      imageUrls: inc.imageUrls,
+      assignedTo: inc.assignedTo ?? '',
+      assignedToId: inc.assignedToId ?? '',
+      closingNote: inc.closingNote ?? '',
+    )).toList();
+    
+    await localDataSource.cacheIncidents(models, fromRemote: true);
+  }
+
+  @override
+  Future<bool> isOnline() async => await networkInfo.checkConnection();
+
+  @override
+  Future<void> createIncidentLocal(Incident incident, {bool pendingSync = true}) async {
+    await localDataSource.saveIncident(incident, pendingSync: pendingSync);
+  }
+
+  @override
+  Future<void> createIncidentRemote(String projectId, Incident incident) async {
+    final incidentModel = IncidentModel(
+      id: incident.id,
+      projectId: incident.projectId,
+      description: incident.description,
+      author: incident.author,
+      reportedDate: incident.reportedDate,
+      status: incident.status,
+      imageUrls: incident.imageUrls,
+      assignedTo: incident.assignedTo ?? '',
+      assignedToId: incident.assignedToId ?? '',
+      closingNote: incident.closingNote ?? '',
+    );
+
+    await remoteDataSource.createIncident(projectId, incidentModel);
+  }
+
+  @override
+  Future<void> markIncidentAsSynced(String incidentId) async {
+    await localDataSource.markAsSynced(incidentId);
   }
 }

@@ -1,13 +1,20 @@
 import '../entities/incident_entity.dart';
-import '../repositories/incident_repository.dart';
+import 'sync_incidents.dart';
 
+/// UseCase para obtener incidencias de un proyecto.
+/// Delega la sincronización a SyncIncidentsUseCase.
 class GetIncidentsForProject {
-  final IncidentRepository repository;
+  final SyncIncidentsUseCase _syncIncidents;
 
-  GetIncidentsForProject(this.repository);
+  GetIncidentsForProject(this._syncIncidents);
 
   Future<List<Incident>> call(String projectId) async {
-    // Aquí podríamos añadir lógica de negocio, como validar el formato del projectId.
-    return await repository.getIncidentsForProject(projectId);
+    // Validaciones de negocio
+    if (projectId.isEmpty) {
+      throw ArgumentError('El ID del proyecto no puede estar vacío.');
+    }
+    
+    // Delegamos la sincronización al usecase especializado
+    return await _syncIncidents.call(projectId);
   }
 }

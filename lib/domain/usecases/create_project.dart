@@ -1,28 +1,82 @@
+import 'package:flutter/foundation.dart';
 import '../entities/project_entity.dart';
 import '../repositories/project_repository.dart';
+import '../../core/utils/app_logger.dart';
 
 /// Caso de uso específico para la acción de crear un nuevo proyecto.
+/// 
+/// Estrategia multiplataforma:
+/// - Web/Desktop: Solo API remota (sin persistencia local)
+/// - Móvil: Offline-first con Drift + sincronización
 class CreateProject {
-  // 1. Al igual que GetProjects, depende del CONTRATO (ProjectRepository), no de una implementación concreta.
   final ProjectRepository repository;
 
-  // 2. El constructor exige que se le proporcione un repositorio para poder funcionar.
   CreateProject(this.repository);
 
   /// Ejecuta el caso de uso.
-  /// A diferencia de GetProjects, este método SÍ necesita parámetros: el proyecto a crear.
+  /// 
+  /// Validaciones:
+  /// - Nombre no vacío
+  /// - Fechas coherentes
   Future<void> call(Project project) async {
-    // 3. Aquí es donde podrías añadir lógica de negocio ANTES de guardar.
-    //    Por ejemplo, validaciones de datos.
-    //    if (project.name.isEmpty) {
-    //      throw ArgumentError('El nombre del proyecto no puede estar vacío.');
-    //    }
-    //    if (project.endDate.isBefore(project.startDate)) {
-    //      throw ArgumentError('La fecha de fin no puede ser anterior a la de inicio.');
-    //    }
+    AppLogger.info('═══ CreateProject UseCase iniciado ═══', category: AppLogger.categoryRepository);
+    AppLogger.info('Proyecto: ${project.name}', category: AppLogger.categoryRepository);
+
+    // Validaciones de negocio
+    if (project.name.isEmpty) {
+      throw ArgumentError('El nombre del proyecto no puede estar vacío.');
+    }
+    if (project.endDate.isBefore(project.startDate)) {
+      throw ArgumentError('La fecha de fin no puede ser anterior a la de inicio.');
+    }
+
+    // Web/Desktop: Solo API remota
+    if (kIsWeb) {
+      AppLogger.info('Plataforma Web detectada. Creando proyecto en API...', category: AppLogger.categoryRepository);
+      try {
+        await repository.createProjectRemote(project);
+        AppLogger.info('✓ Proyecto creado en servidor', category: AppLogger.categoryRepository);
+      } catch (e) {
+        AppLogger.error('Error al crear proyecto en servidor', error: e, category: AppLogger.categoryRepository);
+        rethrow;
+      }
+      return;
+    }
+
+    // Móvil: Estrategia Offline-First
+    // PASO 1: SIEMPRE guardar en local primero
+    try {
+      await repository.createProjectLocal(project, pendingSync: true);
+      AppLogger.info('✓ Proyecto guardado localmente (pendingSync: true)', category: AppLogger.categoryRepository);
+    } catch (e) {
+      AppLogger.error('Error crítico al guardar en local', error: e, category: AppLogger.categoryRepository);
+      throw Exception('No se pudo guardar el proyecto localmente: $e');
+    }
+
+    // PASO 2: Intentar sincronizar con el servidor si hay conexión
+    final isOnline = await repository.isOnline();
     
-    // 4. Llama al método correspondiente en el repositorio para que este se encargue de la parte de los datos.
-    return await repository.createProject(project);
+    if (isOnline) {
+      AppLogger.info('Conexión disponible. Intentando sincronizar con servidor...', category: AppLogger.categoryRepository);
+      try {
+        await repository.createProjectRemote(project);
+        AppLogger.info('✓ Proyecto sincronizado con servidor', category: AppLogger.categoryRepository);
+
+        // Marcar como sincronizado en local
+        await repository.markProjectAsSynced(project.id);
+        AppLogger.info('✓ Proyecto marcado como sincronizado', category: AppLogger.categoryRepository);
+      } catch (e) {
+        // Si la API falla estando online, el proyecto queda pendiente
+        // NO lanzamos la excepción porque el guardado local fue exitoso
+        AppLogger.warning(
+          '⚠️ API falló. Proyecto guardado localmente, sincronización pendiente: $e',
+          category: AppLogger.categoryRepository,
+        );
+      }
+    } else {
+      AppLogger.info('Sin conexión. Proyecto quedará pendiente de sincronización.', category: AppLogger.categoryRepository);
+    }
+
+    AppLogger.info('═══ CreateProject UseCase completado ═══', category: AppLogger.categoryRepository);
   }
 }
-

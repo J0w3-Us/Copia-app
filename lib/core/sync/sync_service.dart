@@ -4,12 +4,10 @@ import '../utils/app_logger.dart';
 import '../utils/network_info.dart';
 import '../../domain/entities/project_entity.dart';
 import '../../domain/entities/incident_entity.dart';
+import '../../domain/repositories/project_repository.dart';
+import '../../domain/repositories/incident_repository.dart';
 import '../../data/datasources/local/project_local_datasource.dart';
-import '../../data/datasources/remote/project_remote_datasource.dart';
 import '../../data/datasources/local/incident_local_datasource.dart';
-import '../../data/datasources/remote/incident_remote_datasource.dart';
-import '../../data/models/project_model.dart';
-import '../../data/models/incident_model.dart';
 
 /// Estado de sincronización para un item individual
 enum SyncItemStatus {
@@ -83,9 +81,9 @@ class SyncResult {
 class SyncService extends ChangeNotifier {
   final NetworkInfo _networkInfo;
   final ProjectLocalDataSource _projectLocalDataSource;
-  final ProjectRemoteDataSource _projectRemoteDataSource;
+  final ProjectRepository _projectRepository;
   final IncidentLocalDataSource _incidentLocalDataSource;
-  final IncidentRemoteDataSource _incidentRemoteDataSource;
+  final IncidentRepository _incidentRepository;
 
   StreamSubscription<bool>? _networkSubscription;
   bool _isSyncing = false;
@@ -96,14 +94,14 @@ class SyncService extends ChangeNotifier {
   SyncService({
     required NetworkInfo networkInfo,
     required ProjectLocalDataSource projectLocalDataSource,
-    required ProjectRemoteDataSource projectRemoteDataSource,
+    required ProjectRepository projectRepository,
     required IncidentLocalDataSource incidentLocalDataSource,
-    required IncidentRemoteDataSource incidentRemoteDataSource,
+    required IncidentRepository incidentRepository,
   })  : _networkInfo = networkInfo,
         _projectLocalDataSource = projectLocalDataSource,
-        _projectRemoteDataSource = projectRemoteDataSource,
+        _projectRepository = projectRepository,
         _incidentLocalDataSource = incidentLocalDataSource,
-        _incidentRemoteDataSource = incidentRemoteDataSource {
+        _incidentRepository = incidentRepository {
     _initialize();
   }
 
@@ -299,20 +297,11 @@ class SyncService extends ChangeNotifier {
     AppLogger.sync('Sincronizando proyecto: ${project.name}');
 
     try {
-      // Convertir a modelo para el datasource remoto
-      final projectModel = ProjectModel(
-        id: project.id,
-        name: project.name,
-        location: project.location,
-        startDate: project.startDate,
-        endDate: project.endDate,
-      );
-
-      // Enviar al servidor
-      await _projectRemoteDataSource.createProject(projectModel);
+      // Enviar al servidor usando el repositorio
+      await _projectRepository.createProjectRemote(project);
 
       // Marcar como sincronizado en la base de datos local
-      await _projectLocalDataSource.markAsSynced(project.id);
+      await _projectRepository.markProjectAsSynced(project.id);
 
       AppLogger.sync('✓ Proyecto sincronizado: ${project.name}');
       return SyncItemStatus.synced;
@@ -327,25 +316,11 @@ class SyncService extends ChangeNotifier {
     AppLogger.sync('Sincronizando incidencia: ${incident.description.substring(0, incident.description.length > 50 ? 50 : incident.description.length)}...');
 
     try {
-      // Convertir a modelo para el datasource remoto
-      final incidentModel = IncidentModel(
-        id: incident.id,
-        projectId: incident.projectId,
-        description: incident.description,
-        author: incident.author,
-        reportedDate: incident.reportedDate,
-        status: incident.status,
-        imageUrls: incident.imageUrls,
-        assignedTo: incident.assignedTo ?? '',
-        assignedToId: incident.assignedToId ?? '',
-        closingNote: incident.closingNote ?? '',
-      );
-
-      // Enviar al servidor
-      await _incidentRemoteDataSource.createIncident(incident.projectId, incidentModel);
+      // Enviar al servidor usando el repositorio
+      await _incidentRepository.createIncidentRemote(incident.projectId, incident);
 
       // Marcar como sincronizado en la base de datos local
-      await _incidentLocalDataSource.markAsSynced(incident.id);
+      await _incidentRepository.markIncidentAsSynced(incident.id);
 
       AppLogger.sync('✓ Incidencia sincronizada: ${incident.id}');
       return SyncItemStatus.synced;

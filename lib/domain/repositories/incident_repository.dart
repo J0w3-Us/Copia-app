@@ -16,4 +16,29 @@ abstract class IncidentRepository {
 
   /// Cierra una incidencia, añadiendo una nota de cierre.
   Future<Incident> closeIncident(String incidentId, String closingNote);
+
+  // ============================================================
+  // Métodos atómicos para composición en UseCases
+  // ============================================================
+
+  /// Obtiene incidencias remotamente desde el servidor.
+  Future<List<Incident>> getRemoteIncidentsForProject(String projectId);
+
+  /// Obtiene incidencias desde la base de datos local.
+  Future<List<Incident>> getLocalIncidentsForProject(String projectId);
+
+  /// Guarda incidencias localmente.
+  Future<void> saveIncidentsLocally(List<Incident> incidents);
+
+  /// Verifica si hay conexión.
+  Future<bool> isOnline();
+
+  /// Crea una incidencia localmente.
+  Future<void> createIncidentLocal(Incident incident, {bool pendingSync = true});
+
+  /// Crea una incidencia remotamente en el servidor.
+  Future<void> createIncidentRemote(String projectId, Incident incident);
+
+  /// Marca una incidencia como sincronizada en la base de datos local.
+  Future<void> markIncidentAsSynced(String incidentId);
 }

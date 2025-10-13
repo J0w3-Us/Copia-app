@@ -9,9 +9,14 @@ abstract class ProjectRepository {
   //      y, cuando termine, devolverá una lista de objetos Project".
   Future<List<Project>> getProjects();
 
-  // 4. Definimos otra función llamada 'createProject'.
-  //    - Recibe un objeto 'Project' como parámetro.
-  //    - 'Future<void>' significa: "Esta función tomará tiempo en completarse y, cuando termine,
-  //      no devolverá ningún dato".
-  Future<void> createProject(Project project);
+  /// Métodos atómicos para permitir orquestación de sincronización fuera del repositorio
+  Future<List<Project>> getRemoteProjects();
+  Future<List<Project>> getLocalProjects();
+  Future<void> saveProjectsLocally(List<Project> projects);
+  Future<bool> isOnline();
+
+  /// Métodos atómicos para crear proyectos (orquestados desde UseCase)
+  Future<void> createProjectLocal(Project project, {bool pendingSync = true});
+  Future<void> createProjectRemote(Project project);
+  Future<void> markProjectAsSynced(String projectId);
 }

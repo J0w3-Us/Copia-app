@@ -15,6 +15,7 @@ import '../../../domain/usecases/close_incident.dart';
 import '../../../domain/usecases/create_incident.dart';
 import '../../../domain/usecases/get_incident_by_id.dart';
 import '../../../domain/usecases/get_incidents_for_project.dart';
+import '../../../domain/usecases/sync_incidents.dart';
 import '../presentation/providers/incident_provider.dart';
 
 final sl = GetIt.instance;
@@ -44,7 +45,8 @@ void setupIncidentDependencies() {
   );
 
   // UseCases
-  sl.registerFactory(() => GetIncidentsForProject(sl()));
+  sl.registerFactory(() => SyncIncidentsUseCase(sl()));
+  sl.registerFactory(() => GetIncidentsForProject(sl<SyncIncidentsUseCase>()));
   sl.registerFactory(() => CreateIncident(sl()));
   sl.registerFactory(() => GetIncidentById(sl()));
   sl.registerFactory(() => AssignIncident(sl()));
