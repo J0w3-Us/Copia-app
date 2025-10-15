@@ -14,7 +14,7 @@ class Environment {
   // Para emuladores Android, usa 10.0.2.2:5024
   // Para localhost (web/desktop), usa localhost:5024
   static const Map<String, String> _baseUrls = {
-    development: 'http://192.168.1.9:5024', // IP de tu laptop en la red local
+    development: 'http://192.168.1.214:5000', // IP de tu laptop en la red local
     production: 'https://api.strop.com',
   };
 

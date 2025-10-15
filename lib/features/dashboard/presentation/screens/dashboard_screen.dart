@@ -5,8 +5,8 @@ import 'package:strop_app_v2/core/widgets/main_app_bar.dart';
 import 'package:strop_app_v2/core/widgets/responsive_layout.dart';
 import 'package:strop_app_v2/features/dashboard/presentation/providers/dashboard_provider.dart';
 import 'package:strop_app_v2/features/dashboard/presentation/widgets/kpi_card.dart';
-
 import '../../../../domain/entities/dashboard_summary_entity.dart';
+import '../widgets/recent_activity_widget.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -71,12 +71,30 @@ class _DashboardMobileView extends StatelessWidget {
           // El RefreshIndicator es perfecto para la experiencia táctil móvil.
           return RefreshIndicator(
             onRefresh: () => provider.fetchSummary(),
-            child: GridView.count(
-              padding: const EdgeInsets.all(16),
-              crossAxisCount: 2,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-              children: _buildKpiCards(context, summary),
+            child: CustomScrollView(
+              slivers: [
+                // KPI Cards en grid
+                SliverPadding(
+                  padding: const EdgeInsets.all(16),
+                  sliver: SliverGrid.count(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 16,
+                    childAspectRatio: 1.2,
+                    children: _buildKpiCards(context, summary),
+                  ),
+                ),
+                // Actividad reciente debajo
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  sliver: SliverToBoxAdapter(
+                    child: RecentActivityWidget(
+                      activities: summary.recentActivity,
+                      maxItems: 5, // Menos en móvil por espacio
+                    ),
+                  ),
+                ),
+              ],
             ),
           );
         },
@@ -114,14 +132,19 @@ class _DashboardWebView extends StatelessWidget {
           return CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24.0,
+                  vertical: 32.0,
+                ),
                 sliver: SliverToBoxAdapter(
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         'Dashboard Ejecutivo',
-                        style: textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.refresh),
@@ -135,11 +158,22 @@ class _DashboardWebView extends StatelessWidget {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
                 sliver: SliverGrid.count(
-                  crossAxisCount: 5, // 5 columnas para mostrar todas las tarjetas
+                  crossAxisCount:
+                      5, // 5 columnas para mostrar todas las tarjetas
                   crossAxisSpacing: 20,
                   mainAxisSpacing: 20,
                   childAspectRatio: 1.6, // Ajusta la proporción de las tarjetas
                   children: _buildKpiCards(context, summary),
+                ),
+              ),
+              // Actividad Reciente (solo en vista web/desktop)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+                sliver: SliverToBoxAdapter(
+                  child: RecentActivityWidget(
+                    activities: summary.recentActivity,
+                    maxItems: 10,
+                  ),
                 ),
               ),
             ],
@@ -154,37 +188,43 @@ class _DashboardWebView extends StatelessWidget {
 // Esto evita duplicar la lista de KpiCard en ambos layouts.
 
 List<Widget> _buildKpiCards(BuildContext context, DashboardSummary summary) {
+  final theme = Theme.of(context);
+
   return [
     KpiCard(
       title: 'Proyectos Activos',
       value: summary.activeProjects.toString(),
       icon: Icons.business,
-      color: Colors.blue,
+      color: theme.colorScheme.primary,
+      onTap: () => context.push('/projects?filter=active'),
+    ),
+    KpiCard(
+      title: 'Proyectos Completados',
+      value: summary.completedProjects.toString(),
+      icon: Icons.check_circle_outline,
+      color: Colors.green,
+      onTap: () => context.push('/projects?filter=completed'),
     ),
     KpiCard(
       title: 'Incidencias Abiertas',
       value: summary.openIncidents.toString(),
-      icon: Icons.warning,
+      icon: Icons.warning_outlined,
       color: Colors.orange,
+      onTap: () => context.push('/incidents?filter=open'),
+    ),
+    KpiCard(
+      title: 'Incidencias Asignadas',
+      value: summary.assignedIncidents.toString(),
+      icon: Icons.assignment_ind_outlined,
+      color: Colors.amber,
+      onTap: () => context.push('/incidents?filter=assigned'),
     ),
     KpiCard(
       title: 'Incidencias Cerradas',
       value: summary.closedIncidents.toString(),
       icon: Icons.check_circle,
       color: Colors.green,
-    ),
-    KpiCard(
-      title: 'Usuarios Registrados',
-      value: summary.totalUsers.toString(),
-      icon: Icons.people,
-      color: Colors.purple,
-    ),
-    KpiCard(
-      title: 'Ver Proyectos',
-      value: summary.activeProjects.toString(), // Muestra el número para consistencia
-      icon: Icons.list_alt,
-      color: Theme.of(context).colorScheme.primary,
-      onTap: () => context.push('/projects'),
+      onTap: () => context.push('/incidents?filter=closed'),
     ),
   ];
 }

@@ -15,7 +15,10 @@ import '../../../../features/auth/presentation/providers/auth_provider.dart';
 import '../widgets/project_detail_view.dart'; // Importa el nuevo widget
 
 class ProjectListScreen extends StatefulWidget {
-  const ProjectListScreen({super.key});
+  final String? filter; // Parámetro de filtro desde query params
+
+  const ProjectListScreen({super.key, this.filter});
+
   @override
   State<ProjectListScreen> createState() => _ProjectListScreenState();
 }
@@ -26,6 +29,10 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ProjectProvider>().fetchProjects();
+      // Aplicar filtro si viene desde parámetros
+      if (widget.filter != null) {
+        context.read<ProjectProvider>().setFilter(widget.filter!);
+      }
     });
   }
 
@@ -49,8 +56,16 @@ class _ProjectListMobileView extends StatelessWidget {
 
     return Scaffold(
       appBar: MainAppBar(
-        title: 'Proyectos',
+        title: _getScreenTitle(context),
         showLogout: false, // El logout ahora está en el MainShell web
+        actions: [
+          if (projectProvider.currentFilter != null)
+            TextButton.icon(
+              onPressed: () => projectProvider.clearFilter(),
+              icon: const Icon(Icons.clear),
+              label: const Text('Limpiar filtro'),
+            ),
+        ],
       ),
       body: ListDataView<Project>(
         isLoading: projectProvider.isLoading,
@@ -60,7 +75,14 @@ class _ProjectListMobileView extends StatelessWidget {
         onRetry: () => context.read<ProjectProvider>().fetchProjects(),
         itemBuilder: (context, project, index) => ProjectListItem(
           project: project,
-          onTap: () => context.push('/project/${project.id}', extra: project.name),
+          onTap: () =>
+              context.push('/project/${project.id}', extra: project.name),
+          onDelete: authProvider.isAdmin
+              ? () => _showDeleteDialog(context, project)
+              : null,
+          showSyncIndicator:
+              false, // TODO: Implementar lógica de sincronización
+          incidentCount: 0, // TODO: Obtener conteo real desde la base de datos
         ),
         emptyBuilder: () => Center(
           child: Column(
@@ -68,7 +90,10 @@ class _ProjectListMobileView extends StatelessWidget {
             children: [
               const Text('No hay proyectos.'),
               const SizedBox(height: 12),
-              ElevatedButton(onPressed: () => context.push('/add-project'), child: const Text('Crear proyecto')),
+              ElevatedButton(
+                onPressed: () => context.push('/add-project'),
+                child: const Text('Crear proyecto'),
+              ),
             ],
           ),
         ),
@@ -94,9 +119,21 @@ class _ProjectListWebView extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Proyectos'),
+        title: Text(_getScreenTitle(context)),
         automaticallyImplyLeading: false, // Sin botón de atrás
         actions: [
+          Consumer<ProjectProvider>(
+            builder: (context, provider, child) {
+              if (provider.currentFilter != null) {
+                return TextButton.icon(
+                  onPressed: () => provider.clearFilter(),
+                  icon: const Icon(Icons.clear),
+                  label: const Text('Limpiar filtro'),
+                );
+              }
+              return const SizedBox.shrink();
+            },
+          ),
           if (authProvider.isAdmin)
             Padding(
               padding: const EdgeInsets.only(right: 16.0),
@@ -105,7 +142,7 @@ class _ProjectListWebView extends StatelessWidget {
                 icon: const Icon(Icons.add),
                 label: const Text('Nuevo Proyecto'),
               ),
-            )
+            ),
         ],
       ),
       body: DataStateHandler<List<Project>>(
@@ -121,7 +158,11 @@ class _ProjectListWebView extends StatelessWidget {
               children: [
                 Text('Ocurrió un error: $err', textAlign: TextAlign.center),
                 const SizedBox(height: 12),
-                ElevatedButton(onPressed: () => context.read<ProjectProvider>().fetchProjects(), child: const Text('Reintentar')),
+                ElevatedButton(
+                  onPressed: () =>
+                      context.read<ProjectProvider>().fetchProjects(),
+                  child: const Text('Reintentar'),
+                ),
               ],
             ),
           ),
@@ -132,7 +173,10 @@ class _ProjectListWebView extends StatelessWidget {
             children: [
               const Text('No hay proyectos.'),
               const SizedBox(height: 12),
-              ElevatedButton(onPressed: () => context.push('/add-project'), child: const Text('Crear proyecto')),
+              ElevatedButton(
+                onPressed: () => context.push('/add-project'),
+                child: const Text('Crear proyecto'),
+              ),
             ],
           ),
         ),
@@ -147,8 +191,18 @@ class _ProjectListWebView extends StatelessWidget {
                     final project = projects[index];
                     return ProjectListItem(
                       project: project,
-                      isSelected: projectProvider.selectedProject?.id == project.id,
-                      onTap: () => context.read<ProjectProvider>().selectProject(project),
+                      isSelected:
+                          projectProvider.selectedProject?.id == project.id,
+                      onTap: () => context
+                          .read<ProjectProvider>()
+                          .selectProject(project),
+                      onDelete: authProvider.isAdmin
+                          ? () => _showDeleteDialog(context, project)
+                          : null,
+                      showSyncIndicator:
+                          false, // TODO: Implementar lógica de sincronización
+                      incidentCount:
+                          0, // TODO: Obtener conteo real desde la base de datos
                     );
                   },
                 ),
@@ -156,7 +210,9 @@ class _ProjectListWebView extends StatelessWidget {
               const VerticalDivider(width: 1),
               Expanded(
                 child: projectProvider.selectedProject != null
-                    ? ProjectDetailView(project: projectProvider.selectedProject!)
+                    ? ProjectDetailView(
+                        project: projectProvider.selectedProject!,
+                      )
                     : const Center(child: Text('Selecciona un proyecto')),
               ),
             ],
@@ -165,4 +221,78 @@ class _ProjectListWebView extends StatelessWidget {
       ),
     );
   }
+}
+
+// --- FUNCIONES HELPER GLOBALES ---
+
+String _getScreenTitle(BuildContext context) {
+  final provider = context.watch<ProjectProvider>();
+  final filter = provider.currentFilter;
+
+  switch (filter) {
+    case 'active':
+      return 'Proyectos Activos';
+    case 'completed':
+      return 'Proyectos Completados';
+    default:
+      return 'Proyectos';
+  }
+}
+
+void _showDeleteDialog(BuildContext context, Project project) {
+  showDialog(
+    context: context,
+    builder: (BuildContext context) {
+      return AlertDialog(
+        title: const Text('Eliminar Proyecto'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '¿Estás seguro de que quieres eliminar el proyecto "${project.name}"?',
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Esta acción no se puede deshacer.',
+              style: TextStyle(color: Colors.red, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              _deleteProject(context, project);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+void _deleteProject(BuildContext context, Project project) {
+  // TODO: Implementar eliminación de proyecto
+  // Debería:
+  // 1. Verificar que no hay incidencias activas (error 409)
+  // 2. Llamar al DeleteProject usecase
+  // 3. Actualizar la lista local
+  // 4. Mostrar mensaje de confirmación o error
+
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text('Funcionalidad de eliminación en desarrollo'),
+      backgroundColor: Colors.orange,
+    ),
+  );
 }

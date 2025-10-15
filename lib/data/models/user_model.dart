@@ -13,7 +13,16 @@ class UserModel extends User {
       id: json['id'],
       name: json['name'],
       email: json['email'],
-      role: UserRole.values.firstWhere((e) => e.toString() == 'UserRole.${json['role']}'),
+      role: _paraseUserRole(json['role']),
+    );
+  }
+
+  static UserRole _paraseUserRole(String roleStr) {
+    final normalized = roleStr.toLowerCase(); //normaliza a minusculas
+
+    return UserRole.values.firstWhere(
+      (role) => role.name == normalized,
+      orElse: () => UserRole.resident, // Valor por defecto si no coincide
     );
   }
 }

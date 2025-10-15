@@ -36,12 +36,12 @@ final GoRouter router = GoRouter(
         ),
         GoRoute(
           path: '/projects',
-          builder: (context, state) => const ProjectListScreen(),
+          builder: (context, state) {
+            final filter = state.uri.queryParameters['filter'];
+            return ProjectListScreen(filter: filter);
+          },
         ),
-        GoRoute(
-          path: '/sync',
-          builder: (context, state) => const SyncScreen(),
-        ),
+        GoRoute(path: '/sync', builder: (context, state) => const SyncScreen()),
         GoRoute(
           path: '/add-project',
           builder: (context, state) => const AddProjectScreen(),

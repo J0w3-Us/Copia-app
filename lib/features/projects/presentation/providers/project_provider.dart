@@ -24,7 +24,9 @@ class ProjectProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isCreating = false;
   List<Project> _projects = [];
+  List<Project> _allProjects = []; // Lista completa sin filtrar
   String? _error;
+  String? _currentFilter;
 
   // --- GETTERS PÚBLICOS ---
   // Los widgets escucharán estos getters para reconstruirse.
@@ -32,21 +34,21 @@ class ProjectProvider extends ChangeNotifier {
   bool get isCreating => _isCreating;
   List<Project> get projects => _projects;
   String? get error => _error;
+  String? get currentFilter => _currentFilter;
 
   /// Callback que se ejecuta cuando SyncService completa una sincronización
   void _onSyncCompleted() {
     final syncResult = _syncService?.lastSyncResult;
-    
+
     // Solo refrescar si hubo sincronización exitosa de proyectos
-    if (syncResult != null && 
-        syncResult.syncedItems > 0 && 
-        !_isLoading) {
-      
+    if (syncResult != null && syncResult.syncedItems > 0 && !_isLoading) {
       // Verificar si se sincronizaron proyectos
-      final syncedProjects = _syncService?.pendingItems
-          .where((item) => item.type == 'project')
-          .length ?? 0;
-      
+      final syncedProjects =
+          _syncService?.pendingItems
+              .where((item) => item.type == 'project')
+              .length ??
+          0;
+
       if (syncedProjects > 0 || syncResult.syncedItems > 0) {
         // Auto-refrescar datos sin mostrar indicador de carga
         _silentRefresh();
@@ -58,7 +60,8 @@ class ProjectProvider extends ChangeNotifier {
   Future<void> _silentRefresh() async {
     try {
       final updatedProjects = await _getProjects.call();
-      _projects = updatedProjects;
+      _allProjects = updatedProjects;
+      _applyCurrentFilter();
       notifyListeners(); // Actualiza UI automáticamente
     } catch (e) {
       // Error silencioso, no afecta la UX
@@ -75,7 +78,8 @@ class ProjectProvider extends ChangeNotifier {
 
     try {
       // 2. Llama al caso de uso para obtener los datos.
-      _projects = await _getProjects.call();
+      _allProjects = await _getProjects.call();
+      _applyCurrentFilter();
     } catch (e) {
       // 3. Si hay un error, lo guarda en el estado.
       _error = e.toString();
@@ -95,23 +99,26 @@ class ProjectProvider extends ChangeNotifier {
     try {
       // Llamar al caso de uso para crear el proyecto
       await _createProject.call(project);
-      
+
       // Agregar el proyecto a la lista local inmediatamente
       // (ya está guardado en la DB, solo actualizamos la UI)
-      _projects = [..._projects, project];
-      
+      _allProjects = [..._allProjects, project];
+      _applyCurrentFilter();
+
       // Notificar para actualizar la UI sin esperar a fetchProjects
       _isCreating = false;
       notifyListeners();
-      
+
       // Opcionalmente, refrescar en background para obtener datos del servidor
       // Esto no bloqueará la UI y el merge inteligente protegerá el proyecto local
-      fetchProjects().then((_) {
-        // Refresh completado en background
-      }).catchError((e) {
-        // Si falla, no importa, ya tenemos el proyecto local
-      });
-      
+      fetchProjects()
+          .then((_) {
+            // Refresh completado en background
+          })
+          .catchError((e) {
+            // Si falla, no importa, ya tenemos el proyecto local
+          });
+
       return true;
     } catch (e) {
       _error = e.toString();
@@ -127,6 +134,46 @@ class ProjectProvider extends ChangeNotifier {
   void selectProject(Project project) {
     _selectedProject = project;
     notifyListeners();
+  }
+
+  /// Establece un filtro para la lista de proyectos
+  void setFilter(String? filter) {
+    _currentFilter = filter;
+    _applyCurrentFilter();
+    notifyListeners();
+  }
+
+  /// Aplica el filtro actual a la lista de proyectos
+  void _applyCurrentFilter() {
+    if (_currentFilter == null || _currentFilter!.isEmpty) {
+      _projects = List.from(_allProjects);
+    } else {
+      switch (_currentFilter) {
+        case 'active':
+          // Para este demo, consideramos proyectos activos los que no han terminado
+          _projects = _allProjects
+              .where((project) => project.endDate.isAfter(DateTime.now()))
+              .toList();
+          break;
+        case 'completed':
+          // Proyectos completados son los que ya terminaron
+          _projects = _allProjects
+              .where(
+                (project) =>
+                    project.endDate.isBefore(DateTime.now()) ||
+                    project.endDate.isAtSameMomentAs(DateTime.now()),
+              )
+              .toList();
+          break;
+        default:
+          _projects = List.from(_allProjects);
+      }
+    }
+  }
+
+  /// Limpia todos los filtros
+  void clearFilter() {
+    setFilter(null);
   }
 
   @override
